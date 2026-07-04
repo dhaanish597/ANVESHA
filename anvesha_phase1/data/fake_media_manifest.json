@@ -1,0 +1,20 @@
+[
+  {
+    "hash_sha256": "8a7658a762ef9f6b5ea526c2f517dbf7bbd02683f38f9067117e713818c6da46",
+    "status": "flagged",
+    "vics_category": "CAT1-SIMULATED",
+    "stand_in_asset": "benign_stock_image_001.jpg"
+  },
+  {
+    "hash_sha256": "900532aa95f187b73d5916d08c6ef6d6e3ebdc365a068afb5814503f0ec8f705",
+    "status": "flagged",
+    "vics_category": "CAT2-SIMULATED",
+    "stand_in_asset": "benign_stock_image_002.jpg"
+  },
+  {
+    "hash_sha256": "808dec47974965d09be9c3056aef335bba12959f6b0cd265b15a3d9d1b2dcd23",
+    "status": "clean",
+    "vics_category": null,
+    "stand_in_asset": null
+  }
+]

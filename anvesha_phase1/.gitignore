@@ -8,3 +8,5 @@ build/
 case_store.json
 audit_log.jsonl
 .DS_Store
+volumes/
+milvus_lite.db

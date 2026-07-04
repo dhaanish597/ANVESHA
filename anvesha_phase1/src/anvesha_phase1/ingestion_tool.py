@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import os
@@ -77,14 +78,25 @@ async def _ingest(raw_file_path: str, store_path: str = "case_store.json") -> st
 
     added = 0
     for msg in raw_messages:
+        record_id = uuid.uuid4().hex[:8]
+        content = msg.get("text")
         record = {
-            "id": uuid.uuid4().hex[:8],
+            "@context": {
+                "kb": "http://anvesha.local/kb#",
+                "case": "https://ontology.caseontology.org/case/investigation/",
+            },
+            "@id": f"kb:{record_id}",
+            "@type": "case:InvestigativeAction",
+            "id": record_id,
             "sender": msg.get("sender"),
             "timestamp": msg.get("timestamp"),
-            "content": msg.get("text"),
+            "content": content,
             "source_file": source_file,
             "ingested_at": ingested_at,
+            "provenance_hash": hashlib.sha256((content or "").encode("utf-8")).hexdigest(),
         }
+        if "attachment_hash" in msg:
+            record["attachment_hash"] = msg["attachment_hash"]
         store["records"].append(record)
         added += 1
 

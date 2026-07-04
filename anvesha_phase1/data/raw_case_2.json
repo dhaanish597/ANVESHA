@@ -1,0 +1,48 @@
+[
+    {
+        "sender":  "Ananya Menon",
+        "timestamp":  "2026-04-10T08:00:00Z",
+        "text":  "Morning — consignment CN-77820 cleared customs but the manifest doesn\u0027t match what we actually shipped. Contact shared@example.com."
+    },
+    {
+        "sender":  "Deepak Suresh",
+        "timestamp":  "2026-04-10T08:12:00Z",
+        "text":  "Same thing happened last quarter on this route. Someone should loop in Rohan Verma, he handled the last discrepancy."
+    },
+    {
+        "sender":  "Rohan Verma",
+        "timestamp":  "2026-04-10T08:30:00Z",
+        "text":  "Looped in — send me the manifest and the customs reference number, I\u0027ll compare it against the original shipping order."
+    },
+    {
+        "sender":  "Ananya Menon",
+        "timestamp":  "2026-04-10T08:45:00Z",
+        "text":  "Thanks. His backup contact number is +91 98765 43210 if anyone needs to reach him directly today."
+    },
+    {
+        "sender":  "Vikram Iyer",
+        "timestamp":  "2026-04-10T09:05:00Z",
+        "text":  "Got the pallet label photo from the driver, sending the attachment hash over for the compliance check.",
+        "attachment_hash":  "8a7658a762ef9f6b5ea526c2f517dbf7bbd02683f38f9067117e713818c6da46"
+    },
+    {
+        "sender":  "Deepak Suresh",
+        "timestamp":  "2026-04-10T09:40:00Z",
+        "text":  "Received, forwarding it to compliance for the hash lookup now."
+    },
+    {
+        "sender":  "Ananya Menon",
+        "timestamp":  "2026-04-14T11:15:00Z",
+        "text":  "Update after a quiet few days — customs released a partial refund but flagged the shipper for further review."
+    },
+    {
+        "sender":  "Rohan Verma",
+        "timestamp":  "2026-04-14T11:30:00Z",
+        "text":  "Reviewed the manifest mismatch — recommend closing this as a labeling error, not fraud."
+    },
+    {
+        "sender":  "Deepak Suresh",
+        "timestamp":  "2026-04-14T15:00:00Z",
+        "text":  "Agreed. Closing consignment CN-77820 as resolved pending final audit."
+    }
+]

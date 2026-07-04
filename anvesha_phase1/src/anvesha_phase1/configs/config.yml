@@ -5,15 +5,38 @@ functions:
   retrieval_tool:
     _type: retrieval_tool
     store_path: "case_store.json"
+    milvus_uri: "http://localhost:19530"
+    collection_name: "anvesha_case_records"
+    embedding_backend: "local_minilm"
+    embedding_dim: 384
+    top_k: 5
+  triage_tool:
+    _type: triage_tool
+    store_path: "case_store.json"
+    manifest_path: "data/fake_media_manifest.json"
+    llm_name: nim_llm_super
+  correlation_tool:
+    _type: correlation_tool
+    store_path: "case_store.json"
+    neo4j_uri: "bolt://localhost:7687"
+    neo4j_user: "neo4j"
+  timeline_tool:
+    _type: timeline_tool
+    store_path: "case_store.json"
+    anomaly_gap_hours: 48
 
 llms:
   nim_llm:
     _type: nim
     model_name: nvidia/nemotron-3-nano-30b-a3b
     temperature: 0.0
+  nim_llm_super:
+    _type: nim
+    model_name: nvidia/nemotron-3-super-120b-a12b
+    temperature: 0.0
 
 workflow:
   _type: react_agent
   llm_name: nim_llm
-  tool_names: [ingestion_tool, retrieval_tool]
+  tool_names: [ingestion_tool, retrieval_tool, triage_tool, correlation_tool, timeline_tool]
   verbose: true
