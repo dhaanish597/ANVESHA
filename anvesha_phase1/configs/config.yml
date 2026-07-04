@@ -1,0 +1,20 @@
+functions:
+  ingestion_tool:
+    _type: ingestion_tool
+    store_path: "case_store.json"
+  retrieval_tool:
+    _type: retrieval_tool
+    store_path: "case_store.json"
+
+llms:
+  nim_llm:
+    _type: nim
+    model_name: nvidia/nemotron-3-nano-30b-a3b
+    temperature: 0.0
+
+workflow:
+  _type: tool_calling_agent
+  llm_name: nim_llm
+  tool_names: [ingestion_tool, retrieval_tool]
+  verbose: true
+  handle_tool_errors: true

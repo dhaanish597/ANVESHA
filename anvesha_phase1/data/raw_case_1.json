@@ -1,0 +1,52 @@
+[
+  {
+    "sender": "Priya Nair",
+    "timestamp": "2026-03-02T09:14:00Z",
+    "text": "Hey, did the vendor send over the invoice for last month's consulting work yet?"
+  },
+  {
+    "sender": "Rohan Verma",
+    "timestamp": "2026-03-02T09:21:00Z",
+    "text": "Yeah, invoice #INV-4471 came in this morning. Amount looks higher than the quote though."
+  },
+  {
+    "sender": "Priya Nair",
+    "timestamp": "2026-03-02T09:25:00Z",
+    "text": "Can you double check before we approve the wire transfer? Something feels off."
+  },
+  {
+    "sender": "Suresh Kannan",
+    "timestamp": "2026-03-02T10:02:00Z",
+    "text": "I already flagged it to finance. They want us to hold the wire transfer until we verify the bank details."
+  },
+  {
+    "sender": "Rohan Verma",
+    "timestamp": "2026-03-02T10:15:00Z",
+    "text": "Good call. Let's meet at the Riverside Cafe near the office at 5pm to go over the paperwork together."
+  },
+  {
+    "sender": "Priya Nair",
+    "timestamp": "2026-03-02T10:18:00Z",
+    "text": "Works for me. Bring the original quote and the new invoice so we can compare line items."
+  },
+  {
+    "sender": "Suresh Kannan",
+    "timestamp": "2026-03-02T14:47:00Z",
+    "text": "Just got off a call with the vendor's rep. He was pushing hard to close the wire transfer before Friday, March 6."
+  },
+  {
+    "sender": "Rohan Verma",
+    "timestamp": "2026-03-02T15:03:00Z",
+    "text": "That urgency is suspicious. Real vendors don't usually rush a transfer like that."
+  },
+  {
+    "sender": "Priya Nair",
+    "timestamp": "2026-03-02T17:05:00Z",
+    "text": "Wrapped up at the Riverside Cafe meeting. We're pausing the invoice payment pending a callback to the vendor's official number."
+  },
+  {
+    "sender": "Suresh Kannan",
+    "timestamp": "2026-03-03T08:30:00Z",
+    "text": "Update: the vendor's official line has no record of this invoice or the request for a wire transfer. Escalating to security."
+  }
+]
