@@ -133,6 +133,11 @@ def _query_bridges_sync(uri: str, user: str, password: str) -> dict:
     the existing graph instead of re-ingesting the case store. Requires
     correlation_tool to have already been run at least once so USED edges
     carrying source_file exist.
+
+    Note: This query recovers bridges only via USED edges, which are created
+    only when both a sender and an identifier appear in the same record. It
+    cannot recover Person or Identifier bridges spanning multiple source files
+    if the entities never co-occurred in any single record.
     """
     from neo4j import GraphDatabase
 
@@ -156,7 +161,11 @@ def _query_bridges_sync(uri: str, user: str, password: str) -> dict:
 
 
 async def get_bridges(uri: str, user: str, password: str) -> dict:
-    """Async-safe wrapper around _query_bridges_sync for callers outside the NAT tool closure."""
+    """
+    Async-safe wrapper around _query_bridges_sync. Recovers bridges only via
+    USED edges, which are created only when both a sender and an identifier
+    appear in the same record. See _query_bridges_sync docstring for limitations.
+    """
     return await asyncio.to_thread(_query_bridges_sync, uri, user, password)
 
 
