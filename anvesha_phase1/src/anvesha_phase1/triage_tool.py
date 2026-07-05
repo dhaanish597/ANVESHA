@@ -87,6 +87,48 @@ async def _classify(content: str, llm) -> str:
     return _classify_rule_based(content)
 
 
+async def _build_flag_records(records: list[dict], hash_lookup: dict, llm=None) -> list[dict]:
+    """
+    Structured pass over records producing flag entries. Hash firewall
+    applies identically to the text-output path: a flagged record's
+    `content` is never read, only manifest fields.
+    """
+    flag_records = []
+    for record in records:
+        record_id = record["id"]
+        attachment_hash = record.get("attachment_hash")
+        manifest_entry = hash_lookup.get(attachment_hash) if attachment_hash else None
+
+        if manifest_entry and manifest_entry.get("status") == "flagged":
+            vics_category = manifest_entry.get("vics_category")
+            audit_log.log_event("HASH_MATCH_ESCALATION", {
+                "record_id": record_id,
+                "vics_category": vics_category,
+            })
+            flag_records.append({
+                "record_id": record_id,
+                "flag": "hash_match_escalation",
+                "vics_category": vics_category,
+                "stand_in_asset": manifest_entry.get("stand_in_asset"),
+                "human_gate_pending": True,
+            })
+            continue
+
+        category = await _classify(record.get("content"), llm)
+        audit_log.log_event("CONTENT_CATEGORIZED", {
+            "record_id": record_id,
+            "vics_category": category,
+        })
+        flag_records.append({
+            "record_id": record_id,
+            "flag": "categorized",
+            "vics_category": category,
+            "stand_in_asset": None,
+            "human_gate_pending": False,
+        })
+    return flag_records
+
+
 async def _triage(store_path: str, manifest_path: str, llm=None, record_id: str = "") -> str:
     """
     Categorise every record in the case store, escalating any record whose
@@ -112,40 +154,35 @@ async def _triage(store_path: str, manifest_path: str, llm=None, record_id: str 
     if not records:
         return "No records in the case store yet. Run ingestion_tool first."
 
-    lines = []
-    escalated = 0
-    categorized = 0
+    flag_records = await _build_flag_records(records, hash_lookup, llm)
 
-    for record in records:
-        record_id = record["id"]
-        attachment_hash = record.get("attachment_hash")
-        manifest_entry = hash_lookup.get(attachment_hash) if attachment_hash else None
+    escalated = sum(1 for f in flag_records if f["flag"] == "hash_match_escalation")
+    categorized = len(flag_records) - escalated
 
-        if manifest_entry and manifest_entry.get("status") == "flagged":
-            # Hash firewall boundary: do NOT read record["content"] past this point.
-            vics_category = manifest_entry.get("vics_category")
-            stand_in_asset = manifest_entry.get("stand_in_asset")
-            audit_log.log_event("HASH_MATCH_ESCALATION", {
-                "record_id": record_id,
-                "vics_category": vics_category,
-            })
-            escalated += 1
+    lines = [f"Triaged {len(records)} record(s): {escalated} escalated (human gate pending), {categorized} categorized."]
+    for f in flag_records:
+        if f["flag"] == "hash_match_escalation":
             lines.append(
-                f"[{record_id}] ESCALATED — vics_category={vics_category}, "
-                f"stand_in_asset={stand_in_asset}, human_gate_pending=True"
+                f"[{f['record_id']}] ESCALATED — vics_category={f['vics_category']}, "
+                f"stand_in_asset={f['stand_in_asset']}, human_gate_pending=True"
             )
-            continue
+        else:
+            lines.append(f"[{f['record_id']}] category={f['vics_category']}, human_gate_pending=False")
+    return "\n".join(lines)
 
-        category = await _classify(record.get("content"), llm)
-        audit_log.log_event("CONTENT_CATEGORIZED", {
-            "record_id": record_id,
-            "vics_category": category,
-        })
-        categorized += 1
-        lines.append(f"[{record_id}] category={category}, human_gate_pending=False")
 
-    summary = f"Triaged {len(records)} record(s): {escalated} escalated (human gate pending), {categorized} categorized."
-    return "\n".join([summary] + lines)
+async def get_structured_flags(store_path: str, manifest_path: str, llm=None) -> list[dict]:
+    """
+    Structured equivalent of _triage's per-record output, for tools (e.g.
+    risk_scoring_tool) that need programmatic access instead of text. Applies
+    the same hash firewall: flagged records never have `content` read.
+    """
+    store = _load_store(store_path)
+    hash_lookup = _load_manifest(manifest_path)
+    records = store["records"]
+    if not records:
+        return []
+    return await _build_flag_records(records, hash_lookup, llm)
 
 
 @register_function(config_type=TriageToolConfig, framework_wrappers=[LLMFrameworkEnum.LANGCHAIN])
