@@ -1,0 +1,16 @@
+# NeMo Guardrails config for ANVESHA. Colang 1.0 syntax (the installed
+# package's default) — confirmed against the installed nemoguardrails
+# package's own docs/changelog in Task 13 Step 1, not assumed from memory.
+#
+# This rails config is an EXPLAINABILITY/OBSERVABILITY layer, wired via an
+# explicit call from risk_scoring_tool.py / reporting_tool.py's own code
+# (see guardrails_middleware.py) — NOT a transparent wrapper around the
+# whole tool_calling_agent loop. The actual, authoritative enforcement is
+# the plain Python `if not approval_exists(...)` / `if human_gate_pending`
+# checks already in reporting_tool.py / risk_scoring_tool.py. This rail is
+# redundant by design, for logging/traceability, not the sole safeguard.
+
+models:
+  - type: main
+    engine: nim
+    model: nvidia/nemotron-3-super-120b-a12b
