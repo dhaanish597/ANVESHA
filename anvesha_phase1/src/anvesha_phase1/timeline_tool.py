@@ -63,19 +63,14 @@ async def _timeline(store_path: str, anomaly_gap_hours: float, date_filter: str 
 
     parsed.sort(key=lambda pair: pair[0])
 
-    entries = []  # (date_str, line)
-    prev_dt = None
-    prev_date = None
-    anomalies = 0
+    anomaly_lookup = {a["record_id"]: a for a in _compute_anomalies(parsed, anomaly_gap_hours)}
 
+    entries = []
+    prev_date = None
     for dt, record in parsed:
         date_str = dt.date().isoformat()
-        gap_note = ""
-        if prev_dt is not None:
-            gap_hours = (dt - prev_dt).total_seconds() / 3600
-            if gap_hours > anomaly_gap_hours:
-                anomalies += 1
-                gap_note = f" [ANOMALY: {gap_hours:.1f}h gap since previous event]"
+        anomaly = anomaly_lookup.get(record["id"])
+        gap_note = f" [ANOMALY: {anomaly['gap_hours']:.1f}h gap since previous event]" if anomaly else ""
 
         if date_str != prev_date:
             entries.append((date_str, f"=== {date_str} ==="))
@@ -85,20 +80,53 @@ async def _timeline(store_path: str, anomaly_gap_hours: float, date_filter: str 
             f'[{record["id"]}] {record.get("timestamp")} {record.get("sender")}: '
             f'"{record.get("content")}"{gap_note}'
         )))
-        prev_dt = dt
 
     lines = [line for date_str, line in entries if not date_filter or date_str == date_filter]
     if date_filter and not lines:
         return f"No records found on date {date_filter!r}."
 
-    audit_log.log_event("timeline", {"record_count": len(parsed), "anomalies": anomalies})
+    audit_log.log_event("timeline", {"record_count": len(parsed), "anomalies": len(anomaly_lookup)})
 
     day_count = len({dt.date() for dt, _ in parsed})
     summary = (
         f"Timeline built from {len(parsed)} record(s) across {day_count} day(s), "
-        f"{anomalies} anomaly(ies) flagged (gap > {anomaly_gap_hours}h)."
+        f"{len(anomaly_lookup)} anomaly(ies) flagged (gap > {anomaly_gap_hours}h)."
     )
     return "\n".join([summary] + lines)
+
+
+def _compute_anomalies(parsed: list[tuple], anomaly_gap_hours: float) -> list[dict]:
+    anomalies = []
+    prev_dt, prev_record = None, None
+    for dt, record in parsed:
+        if prev_dt is not None:
+            gap_hours = (dt - prev_dt).total_seconds() / 3600
+            if gap_hours > anomaly_gap_hours:
+                anomalies.append({
+                    "record_id": record["id"],
+                    "previous_record_id": prev_record["id"],
+                    "gap_hours": round(gap_hours, 2),
+                    "timestamp": record.get("timestamp"),
+                })
+        prev_dt, prev_record = dt, record
+    return anomalies
+
+
+async def get_structured_anomalies(store_path: str, anomaly_gap_hours: float) -> list[dict]:
+    """Structured equivalent of _timeline's ANOMALY annotations, for programmatic callers like risk_scoring_tool."""
+    store = _load_store(store_path)
+    records = store["records"]
+    if not records:
+        return []
+    parsed = []
+    for record in records:
+        ts = record.get("timestamp")
+        try:
+            parsed.append((_parse_timestamp(ts), record))
+        except (ValueError, TypeError):
+            continue
+    parsed.sort(key=lambda pair: pair[0])
+    return _compute_anomalies(parsed, anomaly_gap_hours)
 
 
 @register_function(config_type=TimelineToolConfig, framework_wrappers=[LLMFrameworkEnum.LANGCHAIN])
