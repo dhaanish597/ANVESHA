@@ -3,6 +3,14 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from pydantic import Field
+
+from nat.plugin_api import Builder
+from nat.plugin_api import FunctionBaseConfig
+from nat.plugin_api import FunctionInfo
+from nat.plugin_api import LLMFrameworkEnum
+from nat.plugin_api import register_function
+
 from . import audit_log
 from .correlation_tool import get_bridges
 from .timeline_tool import get_structured_anomalies
@@ -152,15 +160,6 @@ async def _score_case(
         subject = lead.get("record_id") or lead.get("entity")
         lines.append(f"  [+{lead['contribution']}] {lead['lead_type']} ({subject}): {lead['reason']}")
     return "\n".join(lines)
-
-
-from pydantic import Field
-
-from nat.plugin_api import Builder
-from nat.plugin_api import FunctionBaseConfig
-from nat.plugin_api import FunctionInfo
-from nat.plugin_api import LLMFrameworkEnum
-from nat.plugin_api import register_function
 
 
 class RiskScoringToolConfig(FunctionBaseConfig, name="risk_scoring_tool"):
