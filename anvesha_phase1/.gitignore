@@ -10,3 +10,8 @@ audit_log.jsonl
 .DS_Store
 volumes/
 milvus_lite.db
+data/audio_samples/
+risk_scores.json
+approvals.jsonl
+profiling_results.json
+.tmp/
