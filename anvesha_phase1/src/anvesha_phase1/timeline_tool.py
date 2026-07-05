@@ -63,14 +63,20 @@ async def _timeline(store_path: str, anomaly_gap_hours: float, date_filter: str 
 
     parsed.sort(key=lambda pair: pair[0])
 
-    anomaly_lookup = {a["record_id"]: a for a in _compute_anomalies(parsed, anomaly_gap_hours)}
-
     entries = []
     prev_date = None
+    prev_dt = None
+    anomaly_count = 0
     for dt, record in parsed:
         date_str = dt.date().isoformat()
-        anomaly = anomaly_lookup.get(record["id"])
-        gap_note = f" [ANOMALY: {anomaly['gap_hours']:.1f}h gap since previous event]" if anomaly else ""
+
+        gap_note = ""
+        if prev_dt is not None:
+            gap_hours = (dt - prev_dt).total_seconds() / 3600
+            if gap_hours > anomaly_gap_hours:
+                anomaly_count += 1
+                gap_note = f" [ANOMALY: {gap_hours:.1f}h gap since previous event]"
+        prev_dt = dt
 
         if date_str != prev_date:
             entries.append((date_str, f"=== {date_str} ==="))
@@ -85,12 +91,12 @@ async def _timeline(store_path: str, anomaly_gap_hours: float, date_filter: str 
     if date_filter and not lines:
         return f"No records found on date {date_filter!r}."
 
-    audit_log.log_event("timeline", {"record_count": len(parsed), "anomalies": len(anomaly_lookup)})
+    audit_log.log_event("timeline", {"record_count": len(parsed), "anomalies": anomaly_count})
 
     day_count = len({dt.date() for dt, _ in parsed})
     summary = (
         f"Timeline built from {len(parsed)} record(s) across {day_count} day(s), "
-        f"{len(anomaly_lookup)} anomaly(ies) flagged (gap > {anomaly_gap_hours}h)."
+        f"{anomaly_count} anomaly(ies) flagged (gap > {anomaly_gap_hours}h)."
     )
     return "\n".join([summary] + lines)
 
@@ -105,7 +111,7 @@ def _compute_anomalies(parsed: list[tuple], anomaly_gap_hours: float) -> list[di
                 anomalies.append({
                     "record_id": record["id"],
                     "previous_record_id": prev_record["id"],
-                    "gap_hours": round(gap_hours, 2),
+                    "gap_hours": gap_hours,
                     "timestamp": record.get("timestamp"),
                 })
         prev_dt, prev_record = dt, record
@@ -126,7 +132,7 @@ async def get_structured_anomalies(store_path: str, anomaly_gap_hours: float) ->
         except (ValueError, TypeError):
             continue
     parsed.sort(key=lambda pair: pair[0])
-    return _compute_anomalies(parsed, anomaly_gap_hours)
+    return [{**a, "gap_hours": round(a["gap_hours"], 2)} for a in _compute_anomalies(parsed, anomaly_gap_hours)]
 
 
 @register_function(config_type=TimelineToolConfig, framework_wrappers=[LLMFrameworkEnum.LANGCHAIN])
