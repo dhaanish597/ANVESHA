@@ -81,7 +81,13 @@ async def _score_case(
         return f"No records found for case_id {case_id!r} (expected source_file {source_file!r})."
 
     flags = await get_structured_flags(store_path, manifest_path)
-    bridges = await get_bridges(neo4j_uri, neo4j_user, neo4j_password)
+    try:
+        bridges = await get_bridges(neo4j_uri, neo4j_user, neo4j_password)
+    except Exception as e:
+        return (
+            f"Error: could not read correlation bridges from Neo4j at {neo4j_uri}: {e}. "
+            "Is the docker-compose Neo4j service running (docker compose up -d neo4j)?"
+        )
     anomalies = await get_structured_anomalies(store_path, anomaly_gap_hours)
 
     leads = []
@@ -109,7 +115,7 @@ async def _score_case(
             })
 
     for anomaly in anomalies:
-        if anomaly["record_id"] in case_record_ids:
+        if anomaly["record_id"] in case_record_ids and anomaly["previous_record_id"] in case_record_ids:
             leads.append({
                 "lead_type": "timeline_anomaly",
                 "record_id": anomaly["record_id"],
