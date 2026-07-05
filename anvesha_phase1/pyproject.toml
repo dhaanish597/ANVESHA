@@ -10,6 +10,9 @@ dependencies = [
   "neo4j~=5.24",
   "pymilvus~=2.6",
   "sentence-transformers~=3.3",
+  "librosa~=0.11",
+  "pyttsx3~=2.99",
+  "nemoguardrails~=0.23",
 ]
 requires-python = ">=3.11,<3.14"
 description = "Custom NeMo Agent Toolkit Workflow"
