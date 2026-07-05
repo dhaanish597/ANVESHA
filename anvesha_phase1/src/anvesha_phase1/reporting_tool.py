@@ -10,6 +10,14 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from pydantic import Field
+
+from nat.plugin_api import Builder
+from nat.plugin_api import FunctionBaseConfig
+from nat.plugin_api import FunctionInfo
+from nat.plugin_api import LLMFrameworkEnum
+from nat.plugin_api import register_function
+
 from . import audit_log
 from .approval_gate import approval_exists
 from .risk_scoring_tool import case_source_file
@@ -112,3 +120,48 @@ async def _report(
     report = _build_full_report(case_id, store_path, risk_scores_path, manifest_path)
     audit_log.log_event("REPORT_GENERATED", {"case_id": case_id, "watermark": WATERMARK})
     return json.dumps(report, indent=2)
+
+
+class ReportingToolConfig(FunctionBaseConfig, name="reporting_tool"):
+    """Configuration for the human-approval-gated draft report generator."""
+    store_path: str = Field(default="case_store.json", description="Path to the shared JSON case store.")
+    risk_scores_path: str = Field(default="risk_scores.json", description="Path to risk_scoring_tool's output.")
+    approvals_path: str = Field(default="approvals.jsonl", description="Path to the approval records file.")
+    manifest_path: str = Field(default="data/fake_media_manifest.json", description="Path to the dummy hash manifest.")
+
+
+@register_function(config_type=ReportingToolConfig, framework_wrappers=[LLMFrameworkEnum.LANGCHAIN])
+async def reporting_tool_function(config: ReportingToolConfig, builder: Builder):
+
+    async def _reporting_tool(case_id: str) -> str:
+        """
+        Produce a draft case report — always watermarked "DRAFT — PENDING
+        HUMAN APPROVAL"; this tool can never mark a report final.
+
+        What it does: without a matching approval record (see
+        approve_case.py), returns a short blocked-status stub with no case
+        detail. With one, compiles case overview, entities, flagged items
+        (VICS category + stand-in asset only — never content), ranked risk
+        leads with reasons, and record citations into a JSON report — still
+        watermarked draft.
+
+        Argument: `case_id` is the case's source-file stem (e.g.
+        "raw_case_1").
+
+        Return value: either the blocked-status stub, or the full JSON
+        report string.
+
+        Use this tool only after triage, correlation, timeline, and
+        risk_scoring_tool have all run for the case, and only after an
+        investigator has run approve_case.py for it.
+        """
+        return await _report(case_id, config.store_path, config.risk_scores_path, config.approvals_path, config.manifest_path)
+
+    yield FunctionInfo.from_fn(
+        _reporting_tool,
+        description=(
+            "Produces a draft case report (case overview, entities, flagged items, ranked risk leads, "
+            "citations), always watermarked DRAFT — PENDING HUMAN APPROVAL, and refuses to compile full "
+            "sections unless approve_case.py has recorded approval for the case_id."
+        ),
+    )
