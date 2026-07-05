@@ -24,6 +24,9 @@ functions:
     _type: timeline_tool
     store_path: "case_store.json"
     anomaly_gap_hours: 48
+  synthetic_deepfake_tool:
+    _type: synthetic_deepfake_tool
+    audio_dir: "data/audio_samples"
 
 llms:
   nim_llm:
@@ -39,6 +42,6 @@ llms:
 workflow:
   _type: tool_calling_agent
   llm_name: nim_llm
-  tool_names: [ingestion_tool, retrieval_tool, triage_tool, correlation_tool, timeline_tool]
+  tool_names: [ingestion_tool, retrieval_tool, triage_tool, correlation_tool, timeline_tool, synthetic_deepfake_tool]
   verbose: true
   handle_tool_errors: true
