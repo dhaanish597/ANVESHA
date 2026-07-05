@@ -51,9 +51,16 @@ llms:
     _type: nim
     model_name: nvidia/nemotron-3-super-120b-a12b
     temperature: 0.0
+  nim_llm_ultra:
+    _type: nim
+    model_name: nvidia/nemotron-3-ultra-550b-a55b
+    temperature: 0.0
+    # Hosted NVIDIA API endpoint ONLY — never containerize this locally.
+    # Ultra's model cache alone runs 330GB (NVFP4) to ~1.7TB (BF16), far
+    # beyond anything reasonable to stand up for a hackathon build.
 
 workflow:
   _type: react_agent
-  llm_name: nim_llm
+  llm_name: nim_llm_ultra
   tool_names: [ingestion_tool, retrieval_tool, triage_tool, correlation_tool, timeline_tool, synthetic_deepfake_tool, risk_scoring_tool, reporting_tool]
   verbose: true
