@@ -27,6 +27,14 @@ functions:
   synthetic_deepfake_tool:
     _type: synthetic_deepfake_tool
     audio_dir: "data/audio_samples"
+  risk_scoring_tool:
+    _type: risk_scoring_tool
+    store_path: "case_store.json"
+    manifest_path: "data/fake_media_manifest.json"
+    neo4j_uri: "bolt://localhost:7687"
+    neo4j_user: "neo4j"
+    anomaly_gap_hours: 48
+    output_path: "risk_scores.json"
 
 llms:
   nim_llm:
@@ -41,5 +49,5 @@ llms:
 workflow:
   _type: react_agent
   llm_name: nim_llm
-  tool_names: [ingestion_tool, retrieval_tool, triage_tool, correlation_tool, timeline_tool, synthetic_deepfake_tool]
+  tool_names: [ingestion_tool, retrieval_tool, triage_tool, correlation_tool, timeline_tool, synthetic_deepfake_tool, risk_scoring_tool]
   verbose: true

@@ -6,3 +6,4 @@ from .triage_tool import triage_tool_function
 from .correlation_tool import correlation_tool_function
 from .timeline_tool import timeline_tool_function
 from .synthetic_deepfake_tool import synthetic_deepfake_tool_function
+from .risk_scoring_tool import risk_scoring_tool_function

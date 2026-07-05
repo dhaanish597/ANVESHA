@@ -152,3 +152,65 @@ async def _score_case(
         subject = lead.get("record_id") or lead.get("entity")
         lines.append(f"  [+{lead['contribution']}] {lead['lead_type']} ({subject}): {lead['reason']}")
     return "\n".join(lines)
+
+
+from pydantic import Field
+
+from nat.plugin_api import Builder
+from nat.plugin_api import FunctionBaseConfig
+from nat.plugin_api import FunctionInfo
+from nat.plugin_api import LLMFrameworkEnum
+from nat.plugin_api import register_function
+
+
+class RiskScoringToolConfig(FunctionBaseConfig, name="risk_scoring_tool"):
+    """Configuration for the transparent, weighted case risk scorer."""
+    store_path: str = Field(default="case_store.json", description="Path to the shared JSON case store.")
+    manifest_path: str = Field(default="data/fake_media_manifest.json", description="Path to the dummy hash manifest.")
+    neo4j_uri: str = Field(default="bolt://localhost:7687", description="Bolt URI of the Neo4j instance.")
+    neo4j_user: str = Field(default="neo4j", description="Neo4j username.")
+    anomaly_gap_hours: float = Field(default=48.0, description="Timeline anomaly gap threshold, in hours.")
+    output_path: str = Field(default="risk_scores.json", description="Path to write ranked risk-scoring output.")
+
+
+@register_function(config_type=RiskScoringToolConfig, framework_wrappers=[LLMFrameworkEnum.LANGCHAIN])
+async def risk_scoring_tool_function(config: RiskScoringToolConfig, builder: Builder):
+
+    async def _risk_scoring_tool(case_id: str) -> str:
+        """
+        Compute a transparent, weighted risk score (0-100) for a case using
+        current triage flags, correlation graph bridges, and timeline
+        anomalies — never an LLM black box.
+
+        What it does: pulls hash-match escalations, cross-source-file entity
+        bridges, and timeline anomalies for the given case, applies named
+        weights (hash-match escalations weighted highest, cross-source
+        bridges medium, timeline anomalies lowest), and writes a ranked list
+        of specific leads — each with its contribution and a traceable
+        reason citing the exact record id, graph entity, or anomaly gap
+        behind it — into risk_scores.json.
+
+        Argument: `case_id` is the case's source-file stem (e.g.
+        "raw_case_1" for data ingested from raw_case_1.json).
+
+        Return value: a summary line with the case's overall risk score,
+        followed by one line per contributing lead with its weight and
+        reason. Requires triage_tool and correlation_tool to have already
+        been run at least once against this case store.
+
+        Use this tool after triage, correlation, and timeline have all run,
+        to get a ranked, explainable priority order for analyst attention.
+        """
+        neo4j_password = os.environ.get("NEO4J_PASSWORD", "")
+        return await _score_case(
+            case_id, config.store_path, config.manifest_path, config.neo4j_uri,
+            config.neo4j_user, neo4j_password, config.anomaly_gap_hours, config.output_path,
+        )
+
+    yield FunctionInfo.from_fn(
+        _risk_scoring_tool,
+        description=(
+            "Computes a transparent, weighted 0-100 risk score for a case from triage flags, correlation "
+            "bridges, and timeline anomalies, writing a ranked lead list with traceable reasons to risk_scores.json."
+        ),
+    )
