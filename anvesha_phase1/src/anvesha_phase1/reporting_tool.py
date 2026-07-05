@@ -72,6 +72,13 @@ def _build_full_report(case_id: str, store_path: str, risk_scores_path: str, man
         else:
             plain_records.append(r)
 
+    from .guardrails_middleware import check_pending_gate
+    if flagged_items:
+        check_pending_gate(
+            f"reporting for case {case_id} encountered {len(flagged_items)} flagged item(s) — "
+            f"confirming citation-gathering excludes their content, only category + stand-in asset."
+        )
+
     risk_scores = _load_json(risk_scores_path, {})
     case_risk = risk_scores.get(case_id, {"case_risk_score": None, "leads": []})
 

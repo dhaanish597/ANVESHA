@@ -89,6 +89,15 @@ async def _score_case(
         return f"No records found for case_id {case_id!r} (expected source_file {source_file!r})."
 
     flags = await get_structured_flags(store_path, manifest_path)
+
+    from .guardrails_middleware import check_pending_gate
+    pending_ids = [f["record_id"] for f in flags if f.get("human_gate_pending")]
+    if pending_ids:
+        check_pending_gate(
+            f"risk scoring for case {case_id} encountered {len(pending_ids)} human_gate_pending record(s): "
+            f"{pending_ids} — confirming these are excluded from any content-bearing scoring input."
+        )
+
     try:
         bridges = await get_bridges(neo4j_uri, neo4j_user, neo4j_password)
     except Exception as e:
