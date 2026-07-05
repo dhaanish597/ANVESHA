@@ -127,6 +127,39 @@ def _write_graph_sync(uri: str, user: str, password: str, records: list[dict]) -
     return edges_written, bridges
 
 
+def _query_bridges_sync(uri: str, user: str, password: str) -> dict:
+    """
+    Read-only equivalent of _write_graph_sync's bridge computation — queries
+    the existing graph instead of re-ingesting the case store. Requires
+    correlation_tool to have already been run at least once so USED edges
+    carrying source_file exist.
+    """
+    from neo4j import GraphDatabase
+
+    driver = GraphDatabase.driver(uri, auth=(user, password))
+    source_files_by_entity: dict[tuple[str, str], set[str]] = {}
+    try:
+        with driver.session() as session:
+            result = session.run(
+                """
+                MATCH (p:Person)-[u:USED]->(i:Identifier)
+                RETURN p.name AS person, i.value AS identifier, i.type AS id_type, u.source_file AS source_file
+                """
+            )
+            for row in result:
+                source_files_by_entity.setdefault(("Person", row["person"]), set()).add(row["source_file"])
+                source_files_by_entity.setdefault(("Identifier", row["identifier"]), set()).add(row["source_file"])
+    finally:
+        driver.close()
+
+    return {key: sorted(files) for key, files in source_files_by_entity.items() if len(files) > 1}
+
+
+async def get_bridges(uri: str, user: str, password: str) -> dict:
+    """Async-safe wrapper around _query_bridges_sync for callers outside the NAT tool closure."""
+    return await asyncio.to_thread(_query_bridges_sync, uri, user, password)
+
+
 async def _correlate(
     store_path: str,
     neo4j_uri: str,
