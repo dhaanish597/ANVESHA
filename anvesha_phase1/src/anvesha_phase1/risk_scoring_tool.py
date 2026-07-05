@@ -1,0 +1,148 @@
+import json
+import logging
+import os
+from datetime import datetime, timezone
+
+from . import audit_log
+from .correlation_tool import get_bridges
+from .timeline_tool import get_structured_anomalies
+from .triage_tool import get_structured_flags
+
+logger = logging.getLogger(__name__)
+
+# Named weights, not magic numbers — hash-match escalations dominate since
+# they represent the highest-confidence, human-reviewable signal; bridges
+# are a medium-confidence cross-source correlation; timeline anomalies are
+# the weakest, most speculative signal (a long gap could mean many things).
+#
+# NOTE on "cross_source_bridge": this signal comes from correlation_tool's
+# get_bridges(), which is a real, correct, but NON-EXHAUSTIVE view of
+# cross-source bridges. It can only recover a bridge if a durable `USED`
+# graph edge exists, which requires a sender AND an extracted identifier to
+# co-occur in the same record. A Person who appears in multiple source
+# files but never has an identifier extracted from their messages (e.g.
+# "Rohan Verma" in this project's demo data) will NOT show up here, even
+# though a fresh _correlate() write-path run would report them as a bridge.
+# Treat this weight as scoped to identifier-co-occurring bridges recoverable
+# from the graph, not as an exhaustive/complete bridge detector.
+RISK_WEIGHTS = {
+    "hash_match_escalation": 60,
+    "cross_source_bridge": 25,
+    "timeline_anomaly": 10,
+}
+MAX_CASE_SCORE = 100
+
+
+def case_source_file(case_id: str) -> str:
+    """
+    Map a case_id to the source_file it corresponds to. The project's case
+    store has no separate case_id field — source_file (e.g. "raw_case_1.json")
+    is the only existing partition key, so case_id is its stem.
+    """
+    return f"{case_id}.json"
+
+
+def _load_store(store_path: str) -> dict:
+    if os.path.exists(store_path):
+        with open(store_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"records": []}
+
+
+async def _score_case(
+    case_id: str,
+    store_path: str,
+    manifest_path: str,
+    neo4j_uri: str,
+    neo4j_user: str,
+    neo4j_password: str,
+    anomaly_gap_hours: float,
+    output_path: str,
+) -> str:
+    """
+    Compute a transparent, weighted risk score for a case, writing a ranked
+    lead list with traceable reasons to output_path. See RISK_WEIGHTS for the
+    named weighting; no score is emitted without a specific record id, graph
+    edge, or anomaly flag backing it.
+
+    Note: the "cross_source_bridge" lead type is sourced from
+    correlation_tool.get_bridges(), which only recovers bridges backed by a
+    durable `USED` graph edge (sender + extracted identifier co-occurring in
+    the same record). It is a real but non-exhaustive signal — an entity
+    that appears across multiple source files without ever having an
+    identifier extracted from their messages will not surface as a bridge
+    lead here, even though it may still be a genuine cross-source link.
+    """
+    store = _load_store(store_path)
+    records_by_id = {r["id"]: r for r in store["records"]}
+    source_file = case_source_file(case_id)
+    case_record_ids = {rid for rid, r in records_by_id.items() if r.get("source_file") == source_file}
+    if not case_record_ids:
+        return f"No records found for case_id {case_id!r} (expected source_file {source_file!r})."
+
+    flags = await get_structured_flags(store_path, manifest_path)
+    bridges = await get_bridges(neo4j_uri, neo4j_user, neo4j_password)
+    anomalies = await get_structured_anomalies(store_path, anomaly_gap_hours)
+
+    leads = []
+
+    for flag in flags:
+        if flag["flag"] == "hash_match_escalation" and flag["record_id"] in case_record_ids:
+            leads.append({
+                "lead_type": "hash_match_escalation",
+                "record_id": flag["record_id"],
+                "contribution": RISK_WEIGHTS["hash_match_escalation"],
+                "reason": (
+                    f"Record {flag['record_id']} hash-matched a flagged manifest entry "
+                    f"(vics_category={flag['vics_category']})."
+                ),
+            })
+
+    for (kind, value), files in bridges.items():
+        if source_file in files:
+            other_files = [f for f in files if f != source_file]
+            leads.append({
+                "lead_type": "cross_source_bridge",
+                "entity": value,
+                "contribution": RISK_WEIGHTS["cross_source_bridge"],
+                "reason": f"{kind} {value!r} also appears in: {', '.join(other_files)}.",
+            })
+
+    for anomaly in anomalies:
+        if anomaly["record_id"] in case_record_ids:
+            leads.append({
+                "lead_type": "timeline_anomaly",
+                "record_id": anomaly["record_id"],
+                "contribution": RISK_WEIGHTS["timeline_anomaly"],
+                "reason": (
+                    f"{anomaly['gap_hours']}h gap between record {anomaly['previous_record_id']} "
+                    f"and {anomaly['record_id']} exceeds the {anomaly_gap_hours}h anomaly threshold."
+                ),
+            })
+
+    leads.sort(key=lambda lead: lead["contribution"], reverse=True)
+    case_risk_score = min(MAX_CASE_SCORE, sum(lead["contribution"] for lead in leads))
+
+    result = {
+        "case_id": case_id,
+        "case_risk_score": case_risk_score,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "weights": RISK_WEIGHTS,
+        "leads": leads,
+    }
+
+    existing = {}
+    if os.path.exists(output_path):
+        with open(output_path, "r", encoding="utf-8") as f:
+            existing = json.load(f)
+    existing[case_id] = result
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(existing, f, indent=2)
+
+    audit_log.log_event("RISK_SCORED", {"case_id": case_id, "case_risk_score": case_risk_score, "lead_count": len(leads)})
+
+    lines = [f"Case {case_id!r}: risk score {case_risk_score}/{MAX_CASE_SCORE} from {len(leads)} lead(s)."]
+    for lead in leads:
+        subject = lead.get("record_id") or lead.get("entity")
+        lines.append(f"  [+{lead['contribution']}] {lead['lead_type']} ({subject}): {lead['reason']}")
+    return "\n".join(lines)
