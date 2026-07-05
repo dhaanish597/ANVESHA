@@ -13,8 +13,6 @@ import os
 import subprocess
 import sys
 
-import pyttsx3
-
 LINE = "Hi, this is Alex from finance. Please process the wire transfer today, it's time-sensitive."
 
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "audio_samples")
@@ -31,12 +29,7 @@ STAND_IN_CONFIGS = {
 CLIPS_PER_LABEL = 3
 
 
-def _resolve_voice_id(engine, voice_index: int) -> str:
-    voices = engine.getProperty("voices")
-    return voices[voice_index % len(voices)].id
-
-
-def _generate_single_clip(label: str, cfg: dict, i: int, path: str) -> dict:
+def _generate_single_clip(label: str, cfg: dict, path: str) -> dict:
     """Generate a single audio clip in a subprocess to work around Windows pyttsx3 bug."""
     voice_index = cfg["voice_index"]
     rate = cfg["rate"]
@@ -82,7 +75,7 @@ def generate() -> list[dict]:
         for i in range(1, CLIPS_PER_LABEL + 1):
             filename = f"{label}_{i}.wav"
             path = os.path.join(OUTPUT_DIR, filename)
-            entry = _generate_single_clip(label, cfg, i, path)
+            entry = _generate_single_clip(label, cfg, path)
             manifest.append(entry)
 
     manifest_path = os.path.join(OUTPUT_DIR, "manifest.json")
