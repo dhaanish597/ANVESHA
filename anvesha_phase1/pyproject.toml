@@ -6,7 +6,7 @@ requires = ["setuptools >= 64"]
 name = "anvesha_phase1"
 version = "0.1.0"
 dependencies = [
-  "nvidia-nat[langchain,mcp]~=1.8",
+  "nvidia-nat[langchain,mcp,profiler]~=1.8",
   "neo4j~=5.24",
   "pymilvus~=2.6",
   "sentence-transformers~=3.3",
