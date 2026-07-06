@@ -82,6 +82,20 @@ def _build_full_report(case_id: str, store_path: str, risk_scores_path: str, man
     risk_scores = _load_json(risk_scores_path, {})
     case_risk = risk_scores.get(case_id, {"case_risk_score": None, "leads": []})
 
+    # Guard against stale leads: ingestion_tool assigns a fresh random id to
+    # every record on every ingestion (no stable identity across re-ingests),
+    # so a risk_scores.json computed against an older case-store generation
+    # could reference record ids that no longer exist in the current
+    # case_store.json. Drop any record-id-based lead (hash_match_escalation,
+    # timeline_anomaly) whose record_id isn't resolvable against the current
+    # case's records. cross_source_bridge leads are keyed by `entity`, not
+    # `record_id`, so they aren't record-id-based and pass through untouched.
+    case_record_ids = {r["id"] for r in case_records}
+    valid_leads = [
+        lead for lead in case_risk.get("leads", [])
+        if "record_id" not in lead or lead["record_id"] in case_record_ids
+    ]
+
     entities = sorted({r.get("sender") for r in plain_records if r.get("sender")})
 
     return {
@@ -97,7 +111,7 @@ def _build_full_report(case_id: str, store_path: str, risk_scores_path: str, man
         "flagged_items": flagged_items,
         "risk_leads": {
             "case_risk_score": case_risk.get("case_risk_score"),
-            "leads": case_risk.get("leads", []),
+            "leads": valid_leads,
         },
         "plain_record_citations": [
             {"record_id": r["id"], "timestamp": r.get("timestamp"), "sender": r.get("sender"),

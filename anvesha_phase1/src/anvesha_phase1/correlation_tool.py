@@ -4,6 +4,7 @@ import logging
 import os
 import re
 
+from dotenv import load_dotenv
 from pydantic import Field
 
 from nat.plugin_api import Builder
@@ -245,6 +246,10 @@ async def correlation_tool_function(config: CorrelationToolConfig, builder: Buil
         Use this tool after ingesting one or more case files to build/update the
         entity graph and check whether any person or contact detail links them.
         """
+        # nat's CLI does not reliably load .env in every invocation context
+        # (discovered in Task 16); load it defensively here so NEO4J_PASSWORD
+        # doesn't silently resolve to an empty string under nat run/mcp serve.
+        load_dotenv()
         neo4j_password = os.environ.get("NEO4J_PASSWORD", "")
         return await _correlate(
             config.store_path, config.neo4j_uri, config.neo4j_user, neo4j_password, entity_filter

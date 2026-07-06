@@ -41,7 +41,7 @@ def _pitch_jitter(y: np.ndarray, sr: int) -> float:
 
 
 def _harmonic_ratio_proxy(y: np.ndarray) -> float:
-    harmonic, percussive = librosa.effects.hpss(y)
+    harmonic, _ = librosa.effects.hpss(y)
     harmonic_energy = float(np.sum(harmonic ** 2))
     total_energy = float(np.sum(y ** 2)) or 1e-9
     return harmonic_energy / total_energy

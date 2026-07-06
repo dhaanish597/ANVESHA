@@ -119,9 +119,52 @@ def _compute_anomalies(parsed: list[tuple], anomaly_gap_hours: float) -> list[di
 
 
 async def get_structured_anomalies(store_path: str, anomaly_gap_hours: float) -> list[dict]:
-    """Structured equivalent of _timeline's ANOMALY annotations, for programmatic callers like risk_scoring_tool."""
+    """Structured equivalent of _timeline's ANOMALY annotations, for programmatic callers like risk_scoring_tool.
+
+    NOTE: this computes gaps over the ENTIRE merged case store, sorted
+    globally by timestamp across ALL cases — each record's immediate
+    predecessor may belong to a different case. If two cases' records are
+    interleaved in time, a genuine within-case gap can be invisible here
+    because neither record's global neighbor is the other. Nothing in this
+    project currently calls this global variant (risk_scoring_tool uses the
+    case-scoped get_case_structured_anomalies below); it is kept only for
+    backward compatibility / potential future whole-store callers.
+    """
     store = _load_store(store_path)
     records = store["records"]
+    if not records:
+        return []
+    parsed = []
+    for record in records:
+        ts = record.get("timestamp")
+        try:
+            parsed.append((_parse_timestamp(ts), record))
+        except (ValueError, TypeError):
+            continue
+    parsed.sort(key=lambda pair: pair[0])
+    return [{**a, "gap_hours": round(a["gap_hours"], 2)} for a in _compute_anomalies(parsed, anomaly_gap_hours)]
+
+
+async def get_case_structured_anomalies(
+    store_path: str, anomaly_gap_hours: float, record_ids: set[str]
+) -> list[dict]:
+    """
+    Case-scoped variant of get_structured_anomalies: filters the case store
+    down to only the records whose `id` is in `record_ids` BEFORE sorting
+    chronologically and computing consecutive-pair gaps, rather than
+    computing gaps globally and filtering the results afterward.
+
+    This matters because a global sort's "consecutive pair" is not the same
+    thing as a case's own consecutive pair when two cases' records are
+    interleaved in time — filtering after the fact can silently miss a real
+    within-case gap (the two same-case records were each other's actual
+    neighbor in case-local time, but not in the global merged sort, so the
+    global function never considered that pair as a candidate anomaly at
+    all). Filtering to the case's own records first guarantees every
+    consecutive pair considered here is a real same-case pair.
+    """
+    store = _load_store(store_path)
+    records = [r for r in store["records"] if r.get("id") in record_ids]
     if not records:
         return []
     parsed = []

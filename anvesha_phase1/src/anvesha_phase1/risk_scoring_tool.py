@@ -3,6 +3,7 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from dotenv import load_dotenv
 from pydantic import Field
 
 from nat.plugin_api import Builder
@@ -13,7 +14,7 @@ from nat.plugin_api import register_function
 
 from . import audit_log
 from .correlation_tool import get_bridges
-from .timeline_tool import get_structured_anomalies
+from .timeline_tool import get_case_structured_anomalies
 from .triage_tool import get_structured_flags
 
 logger = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ async def _score_case(
             f"Error: could not read correlation bridges from Neo4j at {neo4j_uri}: {e}. "
             "Is the docker-compose Neo4j service running (docker compose up -d neo4j)?"
         )
-    anomalies = await get_structured_anomalies(store_path, anomaly_gap_hours)
+    anomalies = await get_case_structured_anomalies(store_path, anomaly_gap_hours, case_record_ids)
 
     leads = []
 
@@ -131,17 +132,19 @@ async def _score_case(
                 "reason": f"{kind} {value!r} also appears in: {', '.join(other_files)}.",
             })
 
+    # anomalies is already computed only from this case's own chronological
+    # sequence (see get_case_structured_anomalies), so it can never span a
+    # case boundary — no additional record_id/previous_record_id filter needed.
     for anomaly in anomalies:
-        if anomaly["record_id"] in case_record_ids and anomaly["previous_record_id"] in case_record_ids:
-            leads.append({
-                "lead_type": "timeline_anomaly",
-                "record_id": anomaly["record_id"],
-                "contribution": RISK_WEIGHTS["timeline_anomaly"],
-                "reason": (
-                    f"{anomaly['gap_hours']}h gap between record {anomaly['previous_record_id']} "
-                    f"and {anomaly['record_id']} exceeds the {anomaly_gap_hours}h anomaly threshold."
-                ),
-            })
+        leads.append({
+            "lead_type": "timeline_anomaly",
+            "record_id": anomaly["record_id"],
+            "contribution": RISK_WEIGHTS["timeline_anomaly"],
+            "reason": (
+                f"{anomaly['gap_hours']}h gap between record {anomaly['previous_record_id']} "
+                f"and {anomaly['record_id']} exceeds the {anomaly_gap_hours}h anomaly threshold."
+            ),
+        })
 
     leads.sort(key=lambda lead: lead["contribution"], reverse=True)
     case_risk_score = min(MAX_CASE_SCORE, sum(lead["contribution"] for lead in leads))
@@ -209,6 +212,10 @@ async def risk_scoring_tool_function(config: RiskScoringToolConfig, builder: Bui
         Use this tool after triage, correlation, and timeline have all run,
         to get a ranked, explainable priority order for analyst attention.
         """
+        # nat's CLI does not reliably load .env in every invocation context
+        # (discovered in Task 16); load it defensively here so NEO4J_PASSWORD
+        # doesn't silently resolve to an empty string under nat run/mcp serve.
+        load_dotenv()
         neo4j_password = os.environ.get("NEO4J_PASSWORD", "")
         return await _score_case(
             case_id, config.store_path, config.manifest_path, config.neo4j_uri,
