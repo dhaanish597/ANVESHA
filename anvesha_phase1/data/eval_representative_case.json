@@ -1,0 +1,7 @@
+[
+  {
+    "id": "phase3-representative-case",
+    "question": "Ingest data/raw_case_1.json and data/raw_case_2.json. Then: retrieve messages about wire transfers, triage every record, correlate entities across both files, build the full timeline, score risk for case raw_case_1, run the synthetic-speech detector on standin_synthetic_1.wav, and produce a draft report for raw_case_1.",
+    "answer": ""
+  }
+]

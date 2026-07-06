@@ -60,7 +60,7 @@ llms:
     api_key: "${NVIDIA_API_KEY}"
     model_name: nvidia/nemotron-3-ultra-550b-a55b
     temperature: 0.0
-    max_tokens: 2048
+    max_tokens: 8192
     # Hosted NVIDIA API endpoint ONLY — never containerize this locally.
     # Ultra's model cache alone runs 330GB (NVFP4) to ~1.7TB (BF16), far
     # beyond anything reasonable to stand up for a hackathon build.
@@ -71,3 +71,13 @@ workflow:
   tool_names: [ingestion_tool, retrieval_tool, triage_tool, correlation_tool, timeline_tool, synthetic_deepfake_tool, risk_scoring_tool, reporting_tool]
   verbose: true
   handle_tool_errors: true
+
+eval:
+  general:
+    output_dir: "./profiling_output/"
+    dataset:
+      _type: json
+      file_path: "data/eval_representative_case.json"
+    profiler:
+      base_metrics: true
+      compute_llm_metrics: true

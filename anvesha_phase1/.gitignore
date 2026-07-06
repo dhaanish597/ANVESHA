@@ -14,4 +14,5 @@ data/audio_samples/
 risk_scores.json
 approvals.jsonl
 profiling_results.json
+profiling_output/
 .tmp/
